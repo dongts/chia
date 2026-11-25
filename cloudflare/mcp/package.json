@@ -1,0 +1,24 @@
+{
+  "name": "chia-mcp",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "node deploy.mjs",
+    "typecheck": "wrangler types && tsc",
+    "cf-typegen": "wrangler types"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.2.4",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@sentry/cloudflare": "11.15.0",
+    "agents": "^0.33.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261115.1",
+    "@sentry/cli": "3.8.2",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.134.0"
+  },
+  "private": true,
+  "type": "module"
+}

@@ -114,7 +114,7 @@ re-import a snapshot over an in-use database.
    is shared across apps, with usage charges beyond included allowances.
    Upgrade in Cloudflare, then configure a suitable per-request CPU limit.
    No subscription upgrade was made during this migration.
-3. **MCP:** the separate MCP server is not migrated. Its Hetzner container was
+3. **MCP:** *(2026-11-15: resolved — rewritten as the `chia-mcp` Worker in `mcp/`, serving `mcp.chia.dongtran.asia`; the Hetzner host is shut down.)* Originally: the separate MCP server is not migrated. Its Hetzner container was
    already restarting before this work (`mcp` 2.x removed the imported FastMCP
    API). Pin/rework the supported SDK and use durable OAuth state before moving
    this integration. Preview `/mcp` does not advertise a working service.

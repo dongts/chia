@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chia-mcp",
+  "main": "src/index.ts",
+  "account_id": "71f0645d95a495c65a6261f599afaa2c",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "mcp.chia.dongtran.asia", "custom_domain": true }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "a7a10a4be3d04994aa84333586173948" }],
+  // Chia API Worker (FastAPI on Python Workers + D1)
+  "services": [{ "binding": "CHIA_API", "service": "chia" }],
+  "vars": {
+    "CHIA_API_ORIGIN": "https://api.chia.dongtran.asia",
+    "SENTRY_DSN": "https://5faf4b9967f4808def3d3e6a2d069c26@o178879.ingest.us.sentry.io/4512491073765376",
+    "SENTRY_ENVIRONMENT": "production"
+  },
+  // Gives Sentry the deployed version as the release.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "observability": { "enabled": true, "head_sampling_rate": 1 }
+}
