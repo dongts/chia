@@ -182,6 +182,18 @@ export default function GroupView() {
   const [creatingFund, setCreatingFund] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const loadMoreRef = useRef<HTMLDivElement>(null);
+  // Identifies the list on screen: the filter it was loaded with and the next server offset.
+  // Replaced on every first-page load, so a page requested for an older list is dropped.
+  const expenseListRef = useRef({ filter: "", offset: 0 });
+  const [firstPageRetry, setFirstPageRetry] = useState(0);
+  const filterKey = `${filterCategory}|${filterPaidBy}`;
+
+  function showFirstPage(exp: Expense[]) {
+    expenseListRef.current = { filter: filterKey, offset: exp.length };
+    setExpenses(exp);
+    setExpensesHasMore(exp.length === PAGE_SIZE);
+    setLoadMoreFailed(false);
+  }
 
   useEffect(() => {
     if (!groupId) return;
@@ -201,27 +213,33 @@ export default function GroupView() {
           member_id: filterPaidBy || undefined,
         });
         if (cancelled) return;
-        setExpenses(exp);
-        setExpensesHasMore(exp.length === PAGE_SIZE);
-        setLoadMoreFailed(false);
+        showFirstPage(exp);
       } catch {
-        if (!cancelled) toast.error(t("failed_to_load", { ns: "common" }));
+        if (cancelled) return;
+        // The rows on screen belong to the previous filter: offer a retry instead of paging them
+        setExpensesHasMore(true);
+        setLoadMoreFailed(true);
+        toast.error(t("failed_to_load", { ns: "common" }));
       }
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterCategory, filterPaidBy]);
+  }, [filterCategory, filterPaidBy, firstPageRetry]);
 
   async function loadMoreExpenses() {
     if (!groupId || loadingMoreExpenses || !expensesHasMore || loadMoreFailed) return;
+    const list = expenseListRef.current;
+    if (list.filter !== filterKey) return; // first page for the new filter is still loading
     setLoadingMoreExpenses(true);
     try {
       const next = await listExpenses(groupId, {
         limit: PAGE_SIZE,
-        offset: expenses.length,
+        offset: list.offset,
         category_id: filterCategory || undefined,
         member_id: filterPaidBy || undefined,
       });
+      if (expenseListRef.current !== list) return;
+      list.offset += next.length;
       setExpenses((prev) => {
         const seen = new Set(prev.map((e) => e.id));
         const merged = [...prev];
@@ -231,7 +249,7 @@ export default function GroupView() {
       setExpensesHasMore(next.length === PAGE_SIZE);
     } catch {
       // Stop the observer from retrying in a loop; the user gets an explicit retry button
-      setLoadMoreFailed(true);
+      if (expenseListRef.current === list) setLoadMoreFailed(true);
     } finally {
       setLoadingMoreExpenses(false);
     }
@@ -251,7 +269,13 @@ export default function GroupView() {
     return () => document.removeEventListener("keydown", onKey);
   }, [showGiveMoney, showTransfer, showCreateFund, showAddMember]);
 
-  // IntersectionObserver for infinite scroll
+  function retryLoadMore() {
+    setLoadMoreFailed(false);
+    if (expenseListRef.current.filter !== filterKey) setFirstPageRetry((n) => n + 1);
+  }
+
+  // IntersectionObserver for infinite scroll. Must re-run whenever the sentinel can be remounted
+  // (loading, tab) and whenever loadMoreExpenses would see different data (list, filters).
   useEffect(() => {
     const el = loadMoreRef.current;
     if (!el) return;
@@ -266,7 +290,7 @@ export default function GroupView() {
     observer.observe(el);
     return () => observer.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, expenses.length, expensesHasMore, loadingMoreExpenses, loadMoreFailed]);
+  }, [tab, loading, expenses, expensesHasMore, loadingMoreExpenses, loadMoreFailed, filterCategory, filterPaidBy]);
 
   async function loadAll() {
     if (!groupId) return;
@@ -291,8 +315,7 @@ export default function GroupView() {
         getSuggestedSettlements(groupId).catch(() => [] as SuggestedSettlement[]),
       ]);
       setGroup(g);
-      setExpenses(exp);
-      setExpensesHasMore(exp.length === PAGE_SIZE);
+      showFirstPage(exp);
       setBalances(bal);
       setSettlements(set);
       setCategories(cats);
@@ -338,6 +361,7 @@ export default function GroupView() {
     try {
       await deleteExpense(groupId, expenseId);
       setExpenses((prev) => prev.filter((e) => e.id !== expenseId));
+      expenseListRef.current.offset -= 1; // later rows moved up by one on the server too
     } catch {
       toast.error(t("expenses.failed_delete"));
     }
@@ -861,7 +885,7 @@ export default function GroupView() {
                   : t("expenses.all_loaded", { count: filteredExpenses.length, n: formatNumber(filteredExpenses.length) })}
               </p>
               {hasMore && loadMoreFailed && (
-                <LoadError compact onRetry={() => setLoadMoreFailed(false)} />
+                <LoadError compact onRetry={retryLoadMore} />
               )}
               {hasMore && !loadMoreFailed && (
                 <div ref={loadMoreRef} className="h-10 flex items-center justify-center">
