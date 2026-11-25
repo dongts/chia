@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { User } from "@/types";
 import { getMe } from "@/api/auth";
+import { setSentryUser } from "@/sentry";
 
 interface AuthState {
   user: User | null;
@@ -49,3 +50,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 }));
+
+// Every sign-in and sign-out path goes through this store.
+useAuthStore.subscribe((state, prev) => {
+  if (state.user?.id !== prev.user?.id) setSentryUser(state.user?.id ?? null);
+});

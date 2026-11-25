@@ -1,3 +1,4 @@
+import { reactErrorHandlers } from "./sentry"; // must stay first
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -7,7 +8,7 @@ import { isNative, setupNative } from "./native";
 
 setupNative();
 
-createRoot(document.getElementById("root")!).render(
+createRoot(document.getElementById("root")!, reactErrorHandlers).render(
   <StrictMode>
     <App />
   </StrictMode>

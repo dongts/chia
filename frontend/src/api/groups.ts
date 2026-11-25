@@ -1,6 +1,7 @@
 import type { Group, GroupCreate, GroupListItem, GroupUpdate } from "@/types";
 import client from "./client";
 import axios from "axios";
+import { reportApiError } from "@/sentry";
 
 const API_BASE = import.meta.env.VITE_API_URL || "/api/v1";
 
@@ -39,7 +40,10 @@ export interface GroupPreview {
 
 export async function previewGroup(inviteCode: string): Promise<GroupPreview> {
   // No auth needed — use raw axios
-  const response = await axios.get<GroupPreview>(`${API_BASE}/groups/preview/${inviteCode}`);
+  const response = await axios.get<GroupPreview>(`${API_BASE}/groups/preview/${inviteCode}`).catch((error) => {
+    reportApiError(error);
+    throw error;
+  });
   return response.data;
 }
 

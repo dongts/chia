@@ -45,6 +45,7 @@
     "CHIA_ENV": "production",
     "CHIA_CORS_ORIGINS": "[\"https://chia.dongtran.asia\", \"https://localhost\", \"http://localhost\", \"capacitor://localhost\"]",
     "CHIA_READ_ONLY": "false",
+    "SENTRY_DSN": "https://3066a684c5043cf6010fc3125fdb9ea8@o178879.ingest.us.sentry.io/4511071908003840",
     "COST_SUSPENDED": "false"
   },
   "observability": {

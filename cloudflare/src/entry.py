@@ -4,9 +4,20 @@ from chia_api.common import env_value
 from workers import WorkerEntrypoint, Response, asgi
 from chia_api.main import app
 from cost_guard import guard_request
+import sentry_lite
 
 class Default(WorkerEntrypoint):
     async def fetch(self,request):
+        sentry_lite.start_request()
+        try:
+            return await self.handle(request)
+        except Exception as error:
+            sentry_lite.capture(error,method=request.method,route='entry',status=500,handled=False)
+            raise
+        finally:
+            sentry_lite.send(self.env,self.ctx)
+
+    async def handle(self,request):
         url = urlsplit(request.url)
         path = url.path
         # The original workers.dev address is private during DNS propagation.

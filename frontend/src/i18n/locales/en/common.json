@@ -76,7 +76,7 @@
   },
   "privacy": {
     "title": "Privacy Policy",
-    "updated": "Last updated: 5 September 2026",
+    "updated": "Last updated: 25 November 2026",
     "sections": [
       {
         "title": "What Chia is",
@@ -88,7 +88,11 @@
       },
       {
         "title": "How we use it",
-        "body": "Only to run the app: showing balances to the members of your groups, sending in-app notifications, and keeping you signed in. We do not sell data, show ads, or share your information with third parties except the hosting and storage providers that run the service."
+        "body": "Only to run the app: showing balances to the members of your groups, sending in-app notifications, and keeping you signed in. We do not sell data, show ads, or share your information with third parties except the hosting, storage and error-monitoring providers that run the service."
+      },
+      {
+        "title": "Error reports",
+        "body": "When something breaks, the app sends a technical report to Sentry (sentry.io): the error, the screen it happened on, your device and app version, and your internal account ID. A sample of page loads also reports how long they took. Reports do not include your name, email, expenses, amounts or receipts."
       },
       {
         "title": "Google sign-in",

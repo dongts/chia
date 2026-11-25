@@ -1,4 +1,5 @@
 import axios from "axios";
+import { reportApiError } from "@/sentry";
 
 const API_BASE = import.meta.env.VITE_API_URL || "/api/v1";
 
@@ -40,6 +41,7 @@ function clearAuthAndRedirect() {
 client.interceptors.response.use(
   (response) => response,
   async (error) => {
+    reportApiError(error);
     const originalRequest = error.config;
 
     // Only handle 401 from the server — not network errors
@@ -87,6 +89,7 @@ client.interceptors.response.use(
       return client(originalRequest);
     } catch (refreshError) {
       isRefreshing = false;
+      reportApiError(refreshError);
       // Only clear credentials if the refresh was explicitly rejected (401/403)
       // Network errors should not log the user out
       const status = (refreshError as { response?: { status?: number } })?.response?.status;

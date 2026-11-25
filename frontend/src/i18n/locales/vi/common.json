@@ -76,7 +76,7 @@
   },
   "privacy": {
     "title": "Chính sách quyền riêng tư",
-    "updated": "Cập nhật lần cuối: 5 tháng 9, 2026",
+    "updated": "Cập nhật lần cuối: 25 tháng 11, 2026",
     "sections": [
       {
         "title": "Chia là gì",
@@ -88,7 +88,11 @@
       },
       {
         "title": "Cách chúng tôi sử dụng",
-        "body": "Chỉ để vận hành ứng dụng: hiển thị số dư cho thành viên trong nhóm, gửi thông báo trong ứng dụng và duy trì đăng nhập. Chúng tôi không bán dữ liệu, không hiển thị quảng cáo và không chia sẻ thông tin cho bên thứ ba ngoài các nhà cung cấp hosting và lưu trữ vận hành dịch vụ."
+        "body": "Chỉ để vận hành ứng dụng: hiển thị số dư cho thành viên trong nhóm, gửi thông báo trong ứng dụng và duy trì đăng nhập. Chúng tôi không bán dữ liệu, không hiển thị quảng cáo và không chia sẻ thông tin cho bên thứ ba ngoài các nhà cung cấp hosting, lưu trữ và giám sát lỗi vận hành dịch vụ."
+      },
+      {
+        "title": "Báo cáo lỗi",
+        "body": "Khi có sự cố, ứng dụng gửi báo cáo kỹ thuật tới Sentry (sentry.io): lỗi xảy ra, màn hình đang mở, thiết bị, phiên bản ứng dụng và mã tài khoản nội bộ của bạn. Một phần nhỏ lượt tải trang cũng gửi thời gian tải. Báo cáo không chứa tên, email, khoản chi, số tiền hay ảnh hóa đơn."
       },
       {
         "title": "Đăng nhập bằng Google",

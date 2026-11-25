@@ -6,6 +6,7 @@ abuse; COST_SUSPENDED is the separate budget watchdog's shutdown switch.
 import json
 from urllib.parse import unquote
 from chia_api.common import env_value
+from sentry_lite import capture
 
 
 def is_dynamic(path):
@@ -66,7 +67,8 @@ async def guard_request(request, env, path):
             success = result.get('success') if isinstance(result, dict) else result.success
             if success is not True and success is not False:
                 raise ValueError('Invalid rate-limit result')
-        except Exception:
+        except Exception as error:
+            capture(error, method=request.method, route='cost_guard', status=503)
             return rejection(request, env, 503, 'Service temporarily unavailable. Please try again shortly.')
         if not success:
             return rejection(request, env, 429, 'Too many requests. Please try again shortly.')

@@ -39,7 +39,8 @@ backend/app/
   database.py     # Async engine + session (asyncpg)
   main.py         # App entry point, lifespan seeds categories
 
-backend/mcp_server/  # MCP server for Claude.ai integration (port 8001)
+backend/mcp_server/  # Legacy Python MCP server (superseded by cloudflare/mcp)
+cloudflare/mcp/      # MCP server Worker `chia-mcp` → https://mcp.chia.dongtran.asia/mcp
 backend/migrations/  # Alembic versions
 
 frontend/android/    # Capacitor Android project (generated, committed)
@@ -70,6 +71,20 @@ frontend/src/
 - Roles: owner > admin > member (checked via permissions.py)
 - Split types: equal, exact, percentage, shares
 - 4 custom exceptions: NotFound, Forbidden, BadRequest, Unauthorized
+
+## Sentry (org `zuzutran`)
+
+| Project | Covers | Code |
+| --- | --- | --- |
+| `chia-frontend` | Web + Android (JS and native crashes) | `frontend/src/sentry.ts`, `frontend/vite.config.ts` |
+| `chia` | Python API Worker | `cloudflare/src/sentry_lite.py` (no SDK: Pyodide has no threads/sockets) |
+| `chia-mcp` | MCP Worker | `cloudflare/mcp/src/sentry.ts`, `cloudflare/mcp/deploy.mjs` |
+
+- Builds read `SENTRY_AUTH_TOKEN` from the environment or `../.env` to upload source maps; DSNs are public.
+- Never send bodies, headers, query strings, invite codes, names, emails or amounts.
+- Screens catch API errors, so `reportApiError` in the axios client is what reports them (5xx, 422, no response).
+- `@sentry/react` must be the exact version `@sentry/capacitor` pins.
+- `npm run android:sync` leaves the Android bundle in `frontend/dist`: rebuild the web bundle before deploying `chia`.
 
 ## Key Gotchas
 

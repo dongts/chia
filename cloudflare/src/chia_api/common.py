@@ -37,6 +37,7 @@ async def auth_context(request:Request,ctx:Context=Depends(public_context)):
     except (JWTError,ValueError,KeyError):raise HTTPException(401,'Invalid token')
     ctx.user=await ctx.db.one('users','id=?',(uid,))
     if ctx.user is None:raise HTTPException(401,'User not found')
+    request.scope['chia_user_id']=uid
     return ctx
 
 async def admin_context(ctx:Context=Depends(auth_context)):
