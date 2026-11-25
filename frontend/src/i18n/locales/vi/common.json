@@ -48,9 +48,12 @@
   "install_ios": "Cài Chia: nhấn <icon></icon> rồi chọn <b>Thêm vào màn hình chính</b>",
   "install": "Cài đặt",
   "split_expenses": "Chia chi phí",
-  "update_available": "Có bản cập nhật mới",
-  "update_available_detail": "Phiên bản mới của Chia đã sẵn sàng.",
-  "update": "Cập nhật",
+  "app_update": {
+    "title": "Đã có Chia {{version}}",
+    "required": "Bạn cần cập nhật để tiếp tục dùng ứng dụng.",
+    "later": "Để sau",
+    "update": "Cập nhật"
+  },
   "not_found": {
     "title": "Không tìm thấy trang",
     "subtitle": "Trang bạn tìm không tồn tại hoặc đã được di chuyển.",

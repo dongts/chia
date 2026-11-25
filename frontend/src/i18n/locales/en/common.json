@@ -48,9 +48,12 @@
   "install_ios": "Install Chia: tap <icon></icon> then <b>Add to Home Screen</b>",
   "install": "Install",
   "split_expenses": "Split expenses",
-  "update_available": "Update available",
-  "update_available_detail": "A new version of Chia is ready.",
-  "update": "Update",
+  "app_update": {
+    "title": "Chia {{version}} is available",
+    "required": "This update is needed to keep using the app.",
+    "later": "Later",
+    "update": "Update"
+  },
   "not_found": {
     "title": "Page not found",
     "subtitle": "The page you're looking for doesn't exist or has been moved.",

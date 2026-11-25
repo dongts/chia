@@ -131,8 +131,30 @@ managed in the console under App Distribution → Testers & Groups; the script
 targets a group named `testers` unless `CHIA_FIREBASE_TESTERS` lists emails.
 
 ```bash
+set -a; . ../.env; set +a                                  # CLOUDFLARE_API_TOKEN
 scripts/distribute-android.sh "What changed in this build"
+scripts/distribute-android.sh --required "Why people must update"
 ```
+
+Raise `versionCode` and `versionName` in `frontend/android/app/build.gradle`
+first; the script stops if `versionCode` is not higher than the published one.
+
+### In-app update notice
+
+After a successful upload the script writes `android-release.json` to the R2
+bucket `chia-production-uploads` (public at
+`https://api.chia.dongtran.asia/uploads/android-release.json`). The app
+(`UpdatePrompt.tsx`, 1.4.0 and later) reads it on launch and on resume, shows
+the notes you passed, and opens the invite link below. "Later" hides that
+version for a day. `--required` removes "Later" for every older version, and
+stays in force for later releases. To withdraw a notice:
+`cd cloudflare && node scripts/cf.mjs r2 object delete chia-production-uploads/android-release.json --remote`
+(this also forgets which version is required).
+
+Firebase deletes a release 150 days after upload, so upload at least every
+5 months or the download page is empty. Every APK is signed with
+`~/.android/debug.keystore`: back it up, because a new key means everyone must
+uninstall first.
 
 Testers receive an email and install through the Firebase App Tester app,
 which also notifies them of every later upload.
