@@ -32,8 +32,10 @@ if (!isNative && "serviceWorker" in navigator) {
       { updateViaCache: "none" },
     ).then((reg) => {
       // Check immediately and keep open sessions current after deployments.
-      reg.update();
-      setInterval(() => reg.update(), 60_000);
+      // A failed check (offline, flaky network) is retried on the next tick.
+      const checkForUpdate = () => reg.update().catch(() => {});
+      checkForUpdate();
+      setInterval(checkForUpdate, 60_000);
     }).catch(() => {});
   });
 }
