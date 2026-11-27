@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowRightLeft, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, ArrowUpDown, X } from "lucide-react";
 import client from "@/api/client";
 import { formatCurrency, formatCompactCurrency } from "@/utils/currency";
 import { formatDateCompact } from "@/utils/date";
@@ -302,6 +302,28 @@ function OwedRow({ item, t }: { item: RecentOwed; t: (k: string, opts?: Record<s
 // --- Tabs ---
 
 type TransactionTab = "activity" | "paid" | "owed";
+type SortOrder = "newest" | "oldest" | "amount";
+
+const SORT_ORDERS: SortOrder[] = ["newest", "oldest", "amount"];
+const SORT_STORAGE_KEY = "chia_member_analytics_sort";
+
+function readSortOrder(): SortOrder {
+  try {
+    const stored = localStorage.getItem(SORT_STORAGE_KEY);
+    return SORT_ORDERS.includes(stored as SortOrder) ? (stored as SortOrder) : "newest";
+  } catch {
+    return "newest";
+  }
+}
+
+function sortItems<T extends { date: string }>(items: T[], order: SortOrder, amount: (item: T) => number): T[] {
+  // The API sends newest first; a stable sort keeps that order for ties.
+  const sorted = [...items];
+  if (order === "oldest") sorted.reverse();
+  if (order === "amount") sorted.sort((a, b) => Math.abs(amount(b)) - Math.abs(amount(a)));
+  else sorted.sort((a, b) => (order === "newest" ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)));
+  return sorted;
+}
 
 function TransactionTabs({
   balanceActivity,
@@ -333,11 +355,30 @@ function TransactionTabs({
     if (categoryFilter) containerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [categoryFilter]);
 
-  const owedItems = categoryFilter ? recentOwed.filter((item) => item.category_name === categoryFilter) : recentOwed;
-  const paidItems = categoryFilter ? recentPaid.filter((item) => item.category_name === categoryFilter) : recentPaid;
-  const activityItems = categoryFilter
-    ? balanceActivity.filter((item) => item.kind === "expense" && item.category_name === categoryFilter)
-    : balanceActivity;
+  const [sortOrder, setSortOrder] = useState<SortOrder>(readSortOrder);
+  const changeSortOrder = (order: SortOrder) => {
+    setSortOrder(order);
+    try {
+      localStorage.setItem(SORT_STORAGE_KEY, order);
+    } catch {
+      // Remembering the choice is a convenience only.
+    }
+  };
+
+  const owedItems = sortItems(
+    categoryFilter ? recentOwed.filter((item) => item.category_name === categoryFilter) : recentOwed,
+    sortOrder, (item) => item.owed_amount,
+  );
+  const paidItems = sortItems(
+    categoryFilter ? recentPaid.filter((item) => item.category_name === categoryFilter) : recentPaid,
+    sortOrder, (item) => item.amount,
+  );
+  const activityItems = sortItems(
+    categoryFilter
+      ? balanceActivity.filter((item) => item.kind === "expense" && item.category_name === categoryFilter)
+      : balanceActivity,
+    sortOrder, (item) => item.net_effect,
+  );
   const shownCount = tab === "owed" ? owedItems.length : tab === "paid" ? paidItems.length : activityItems.length;
 
   const tabButtonClass = (active: boolean) =>
@@ -361,21 +402,36 @@ function TransactionTabs({
           {t("tab_owed_by_member")}
         </button>
       </div>
-      {categoryFilter && (
-        <div className="flex items-center justify-between gap-2 px-4 pt-3">
-          <p className="text-xs font-semibold text-on-surface-variant truncate">
-            {t("showing_category", { category: categoryFilter, count: shownCount })}
-          </p>
-          <button
-            type="button"
-            onClick={onClearFilter}
-            className="flex items-center gap-1 px-3 min-h-10 rounded-full text-xs font-semibold text-primary hover:bg-primary-container/20 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      <div className="flex items-center justify-between gap-2 px-4 pt-3">
+        {categoryFilter ? (
+          <div className="flex items-center gap-1 min-w-0">
+            <p className="text-xs font-semibold text-on-surface-variant truncate">
+              {t("showing_category", { category: categoryFilter, count: shownCount })}
+            </p>
+            <button
+              type="button"
+              onClick={onClearFilter}
+              className="flex items-center gap-1 px-2 min-h-10 rounded-full text-xs font-semibold text-primary hover:bg-primary-container/20 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <X size={14} />
+              {t("clear_filter")}
+            </button>
+          </div>
+        ) : <span />}
+        <label className="relative flex items-center gap-1.5 flex-shrink-0 text-xs font-semibold text-on-surface-variant">
+          <ArrowUpDown size={14} aria-hidden="true" />
+          <span className="sr-only">{t("sort_by")}</span>
+          <select
+            value={sortOrder}
+            onChange={(e) => changeSortOrder(e.target.value as SortOrder)}
+            className="min-h-10 bg-transparent text-xs font-semibold text-on-surface rounded-lg pr-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <X size={14} />
-            {t("clear_filter")}
-          </button>
-        </div>
-      )}
+            {SORT_ORDERS.map((order) => (
+              <option key={order} value={order}>{t(`sort_${order}`)}</option>
+            ))}
+          </select>
+        </label>
+      </div>
       <div className="px-2 py-3 space-y-1">
         {tab === "activity" && (
           activityItems.length === 0

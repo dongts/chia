@@ -61,5 +61,9 @@
   "settle_balance": "Thanh toán",
   "filter_by_category_hint": "Chạm vào một danh mục để xem các chi phí",
   "showing_category": "{{category}}: {{count}} chi phí",
-  "clear_filter": "Xem tất cả"
+  "clear_filter": "Xem tất cả",
+  "sort_by": "Sắp xếp",
+  "sort_newest": "Mới nhất trước",
+  "sort_oldest": "Cũ nhất trước",
+  "sort_amount": "Số tiền lớn nhất"
 }

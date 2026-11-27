@@ -62,5 +62,9 @@
   "filter_by_category_hint": "Tap a category to see its expenses",
   "showing_category_one": "{{category}}: {{count}} expense",
   "showing_category_other": "{{category}}: {{count}} expenses",
-  "clear_filter": "Show all"
+  "clear_filter": "Show all",
+  "sort_by": "Sort by",
+  "sort_newest": "Newest first",
+  "sort_oldest": "Oldest first",
+  "sort_amount": "Largest amount"
 }
