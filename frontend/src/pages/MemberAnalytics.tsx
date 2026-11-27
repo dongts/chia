@@ -1,7 +1,7 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowRightLeft } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, X } from "lucide-react";
 import client from "@/api/client";
 import { formatCurrency, formatCompactCurrency } from "@/utils/currency";
 import { formatDateCompact } from "@/utils/date";
@@ -111,7 +111,19 @@ function LoadingSpinner() {
   );
 }
 
-function DonutChart({ categories, currencyCode }: { categories: CategoryAmount[]; currencyCode: string }) {
+function DonutChart({
+  categories,
+  currencyCode,
+  selected,
+  onSelect,
+  hint,
+}: {
+  categories: CategoryAmount[];
+  currencyCode: string;
+  selected: string | null;
+  onSelect: (category: string | null) => void;
+  hint: string;
+}) {
   const total = categories.reduce((sum, c) => sum + c.total_amount, 0);
 
   const gradient = useMemo(() => {
@@ -141,17 +153,31 @@ function DonutChart({ categories, currencyCode }: { categories: CategoryAmount[]
         </div>
       </div>
 
-      <div className="space-y-2">
-        {categories.map((cat, i) => (
-          <div key={cat.category_name} className="flex items-center gap-2.5">
-            <div className={cn("w-3 h-3 rounded-full flex-shrink-0", DONUT_DOT_CLASSES[i % DONUT_DOT_CLASSES.length])} />
-            <span className="flex-1 text-sm text-on-surface truncate">{cat.category_name}</span>
-            <span className="text-sm font-semibold text-on-surface flex-shrink-0">
-              {formatCurrency(cat.total_amount, currencyCode)}
-            </span>
-          </div>
-        ))}
+      <div className="space-y-0.5">
+        {categories.map((cat, i) => {
+          const active = selected === cat.category_name;
+          return (
+            <button
+              type="button"
+              key={cat.category_name}
+              aria-pressed={active}
+              onClick={() => onSelect(active ? null : cat.category_name)}
+              className={cn(
+                "w-full flex items-center gap-2.5 px-2 min-h-10 rounded-lg text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                active ? "bg-primary-container/30" : "hover:bg-surface-container-high/40",
+                selected && !active && "opacity-60",
+              )}
+            >
+              <div className={cn("w-3 h-3 rounded-full flex-shrink-0", DONUT_DOT_CLASSES[i % DONUT_DOT_CLASSES.length])} />
+              <span className={cn("flex-1 text-sm text-on-surface truncate", active && "font-semibold")}>{cat.category_name}</span>
+              <span className="text-sm font-semibold text-on-surface flex-shrink-0 tabular-nums">
+                {formatCurrency(cat.total_amount, currencyCode)}
+              </span>
+            </button>
+          );
+        })}
       </div>
+      <p className="text-[11px] text-outline text-center mt-3">{hint}</p>
     </div>
   );
 }
@@ -282,15 +308,37 @@ function TransactionTabs({
   recentPaid,
   recentOwed,
   currency,
+  categoryFilter,
+  onClearFilter,
   t,
 }: {
   balanceActivity: BalanceActivity[];
   recentPaid: RecentPaid[];
   recentOwed: RecentOwed[];
   currency: string;
+  categoryFilter: string | null;
+  onClearFilter: () => void;
   t: (k: string, opts?: Record<string, unknown>) => string;
 }) {
   const [tab, setTab] = useState<TransactionTab>("activity");
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Picking a category in the donut jumps to the Expense tab, filtered to it.
+  const [prevFilter, setPrevFilter] = useState(categoryFilter);
+  if (categoryFilter !== prevFilter) {
+    setPrevFilter(categoryFilter);
+    if (categoryFilter) setTab("owed");
+  }
+  useEffect(() => {
+    if (categoryFilter) containerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [categoryFilter]);
+
+  const owedItems = categoryFilter ? recentOwed.filter((item) => item.category_name === categoryFilter) : recentOwed;
+  const paidItems = categoryFilter ? recentPaid.filter((item) => item.category_name === categoryFilter) : recentPaid;
+  const activityItems = categoryFilter
+    ? balanceActivity.filter((item) => item.kind === "expense" && item.category_name === categoryFilter)
+    : balanceActivity;
+  const shownCount = tab === "owed" ? owedItems.length : tab === "paid" ? paidItems.length : activityItems.length;
 
   const tabButtonClass = (active: boolean) =>
     cn(
@@ -301,7 +349,7 @@ function TransactionTabs({
     );
 
   return (
-    <div className="bg-surface-container-lowest rounded-2xl shadow-editorial overflow-hidden">
+    <div ref={containerRef} className="bg-surface-container-lowest rounded-2xl shadow-editorial overflow-hidden scroll-mt-4">
       <div role="tablist" className="p-2 flex gap-1.5 border-b border-outline-variant/20">
         <button role="tab" aria-selected={tab === "activity"} className={tabButtonClass(tab === "activity")} onClick={() => setTab("activity")}>
           {t("tab_affecting_balance")}
@@ -313,23 +361,38 @@ function TransactionTabs({
           {t("tab_owed_by_member")}
         </button>
       </div>
+      {categoryFilter && (
+        <div className="flex items-center justify-between gap-2 px-4 pt-3">
+          <p className="text-xs font-semibold text-on-surface-variant truncate">
+            {t("showing_category", { category: categoryFilter, count: shownCount })}
+          </p>
+          <button
+            type="button"
+            onClick={onClearFilter}
+            className="flex items-center gap-1 px-3 min-h-10 rounded-full text-xs font-semibold text-primary hover:bg-primary-container/20 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <X size={14} />
+            {t("clear_filter")}
+          </button>
+        </div>
+      )}
       <div className="px-2 py-3 space-y-1">
         {tab === "activity" && (
-          balanceActivity.length === 0
+          activityItems.length === 0
             ? <p className="text-sm text-outline text-center py-8">{t("no_transactions")}</p>
-            : balanceActivity.map((item) => (
+            : activityItems.map((item) => (
                 <ActivityRow key={`${item.kind}-${item.id}`} item={item} currency={currency} t={t} />
               ))
         )}
         {tab === "paid" && (
-          recentPaid.length === 0
+          paidItems.length === 0
             ? <p className="text-sm text-outline text-center py-8">{t("no_expenses_yet")}</p>
-            : recentPaid.map((item) => <PaidRow key={item.id} item={item} />)
+            : paidItems.map((item) => <PaidRow key={item.id} item={item} />)
         )}
         {tab === "owed" && (
-          recentOwed.length === 0
+          owedItems.length === 0
             ? <p className="text-sm text-outline text-center py-8">{t("no_expenses_yet")}</p>
-            : recentOwed.map((item) => <OwedRow key={item.id} item={item} t={t} />)
+            : owedItems.map((item) => <OwedRow key={item.id} item={item} t={t} />)
         )}
       </div>
     </div>
@@ -346,11 +409,13 @@ export default function MemberAnalytics() {
   const [detail, setDetail] = useState<MemberDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
 
   useEffect(() => {
     if (!groupId || !memberId) return;
     setLoading(true);
     setError(false);
+    setCategoryFilter(null);
     client
       .get<MemberDetail>(`/groups/${groupId}/reports/member/${memberId}`)
       .then((r) => setDetail(r.data))
@@ -460,7 +525,13 @@ export default function MemberAnalytics() {
               {detail.owed_by_category.length === 0 ? (
                 <p className="text-sm text-outline text-center py-8">{t("no_expenses_yet")}</p>
               ) : (
-                <DonutChart categories={detail.owed_by_category} currencyCode={currency} />
+                <DonutChart
+                  categories={detail.owed_by_category}
+                  currencyCode={currency}
+                  selected={categoryFilter}
+                  onSelect={setCategoryFilter}
+                  hint={t("filter_by_category_hint")}
+                />
               )}
             </div>
 
@@ -470,6 +541,8 @@ export default function MemberAnalytics() {
               recentPaid={detail.recent_paid}
               recentOwed={detail.recent_owed}
               currency={currency}
+              categoryFilter={categoryFilter}
+              onClearFilter={() => setCategoryFilter(null)}
               t={t}
             />
 
@@ -523,7 +596,13 @@ export default function MemberAnalytics() {
                 {detail.owed_by_category.length === 0 ? (
                   <p className="text-sm text-outline text-center py-8">{t("no_expenses_yet")}</p>
                 ) : (
-                  <DonutChart categories={detail.owed_by_category} currencyCode={currency} />
+                  <DonutChart
+                  categories={detail.owed_by_category}
+                  currencyCode={currency}
+                  selected={categoryFilter}
+                  onSelect={setCategoryFilter}
+                  hint={t("filter_by_category_hint")}
+                />
                 )}
               </div>
             </div>
@@ -534,6 +613,8 @@ export default function MemberAnalytics() {
               recentPaid={detail.recent_paid}
               recentOwed={detail.recent_owed}
               currency={currency}
+              categoryFilter={categoryFilter}
+              onClearFilter={() => setCategoryFilter(null)}
               t={t}
             />
           </div>

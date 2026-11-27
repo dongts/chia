@@ -58,5 +58,8 @@
   "kind_transfer": "Chuyển tiền",
   "kind_gift": "Tặng tiền",
   "kind_settle_up": "Thanh toán",
-  "settle_balance": "Thanh toán"
+  "settle_balance": "Thanh toán",
+  "filter_by_category_hint": "Chạm vào một danh mục để xem các chi phí",
+  "showing_category": "{{category}}: {{count}} chi phí",
+  "clear_filter": "Xem tất cả"
 }

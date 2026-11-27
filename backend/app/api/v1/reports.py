@@ -14,8 +14,6 @@ from app.database import get_db
 from app.models import Expense, ExpenseSplit, GroupMember, Category, Settlement, User
 from app.models.expense_fund_deduction import ExpenseFundDeduction
 
-BALANCE_ACTIVITY_LIMIT = 100
-
 router = APIRouter(prefix="/groups/{group_id}/reports", tags=["reports"])
 
 
@@ -202,7 +200,7 @@ async def report_member_detail(
             "category_icon": categories.get(e.category_id, None) and categories[e.category_id].icon or "📦",
             "date": e.date.isoformat(),
         }
-        for e in paid_expenses[:50]
+        for e in paid_expenses
     ]
 
     # Recent expenses owed
@@ -216,7 +214,7 @@ async def report_member_detail(
             "category_icon": categories.get(expense.category_id, None) and categories[expense.category_id].icon or "📦",
             "date": expense.date.isoformat(),
         }
-        for split, expense in owed_splits[:50]
+        for split, expense in owed_splits
     ]
 
     # Fund-covered portion per expense this member paid (reimbursed by the
@@ -283,7 +281,7 @@ async def report_member_detail(
             "date": settled_at.isoformat(),
         }))
     activity.sort(key=lambda pair: pair[0], reverse=True)
-    balance_activity = [entry for _, entry in activity[:BALANCE_ACTIVITY_LIMIT]]
+    balance_activity = [entry for _, entry in activity]
 
     computed_balances = await compute_balances(db, group_id)
     net_balance = computed_balances.get(member_id, Decimal("0"))

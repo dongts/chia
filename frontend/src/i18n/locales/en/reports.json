@@ -58,5 +58,9 @@
   "kind_transfer": "Transfer",
   "kind_gift": "Money given",
   "kind_settle_up": "Settle up",
-  "settle_balance": "Settle Balance"
+  "settle_balance": "Settle Balance",
+  "filter_by_category_hint": "Tap a category to see its expenses",
+  "showing_category_one": "{{category}}: {{count}} expense",
+  "showing_category_other": "{{category}}: {{count}} expenses",
+  "clear_filter": "Show all"
 }

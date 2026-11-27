@@ -14,9 +14,6 @@ from shared.balances import calculate_balances, settlement_balance_effect
 router = APIRouter(prefix="/api/v1", tags=["reports"])
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
-BALANCE_ACTIVITY_LIMIT = 100
-
-
 def _money(value: Decimal) -> float:
     return float(value.quantize(CENT))
 
@@ -112,6 +109,7 @@ async def report_member_detail(
     expenses_by_id = {row["id"]: row for row in expenses}
     owed_pairs = [(split, expenses_by_id[split["expense_id"]]) for split in splits
                   if split["group_member_id"] == member_key]
+    owed_pairs.sort(key=lambda pair: pair[1]["date"], reverse=True)
     member_settlements = [row for row in settlements
                           if row["from_member"] == member_key or row["to_member"] == member_key]
     deduction_by_expense = defaultdict(Decimal)
@@ -135,13 +133,13 @@ async def report_member_detail(
                     "amount": float(row["converted_amount"]), "currency_code": group["currency_code"],
                     "original_amount": float(row["amount"]), "original_currency": row["currency_code"],
                     "category_name": category(row)["name"], "category_icon": category(row)["icon"],
-                    "date": row["date"]} for row in paid_expenses[:50]]
+                    "date": row["date"]} for row in paid_expenses]
     recent_owed = [{"id": expense["id"], "description": expense["description"],
                     "owed_amount": float(split["resolved_amount"]),
                     "total_amount": float(expense["converted_amount"]),
                     "currency_code": group["currency_code"],
                     "category_name": category(expense)["name"], "category_icon": category(expense)["icon"],
-                    "date": expense["date"]} for split, expense in owed_pairs[:50]]
+                    "date": expense["date"]} for split, expense in owed_pairs]
 
     owed_share = defaultdict(Decimal)
     for split, _ in owed_pairs:
@@ -176,4 +174,4 @@ async def report_member_detail(
             "total_owed": _money(total_owed), "initial_balance": _money(member["initial_balance"]),
             "net_balance": _money(ledger.get(member_key, ZERO)), "owed_by_category": owed_categories,
             "recent_paid": recent_paid, "recent_owed": recent_owed,
-            "balance_activity": [item for _, item in activity[:BALANCE_ACTIVITY_LIMIT]]}
+            "balance_activity": [item for _, item in activity]}

@@ -161,6 +161,38 @@ async def test_member_report_activity_reconciles_with_authoritative_balance():
 
 
 @pytest.mark.asyncio
+async def test_member_report_lists_every_expense_behind_the_category_totals():
+    from chia_api.common import Context
+    from chia_api.routes_reports import report_member_detail
+
+    connection, store = _store()
+    ids = {name: str(uuid.uuid4()) for name in ("user", "group", "food", "health", "target")}
+    timestamp = "2026-01-02T00:00:00+00:00"
+    connection.execute("INSERT INTO users(id,display_name,is_verified,created_at,updated_at) VALUES(?,?,1,?,?)", (ids["user"], "Ada", timestamp, timestamp))
+    connection.execute("INSERT INTO groups(id,name,currency_code,invite_code,require_verified_users,allow_log_on_behalf,is_deleted,created_at,updated_at) VALUES(?,?,?,?,0,1,0,?,?)", (ids["group"], "Trip", "USD", "INVITE", timestamp, timestamp))
+    for key, name in (("food", "Food"), ("health", "Health")):
+        connection.execute("INSERT INTO categories(id,group_id,name,icon,is_default,created_at) VALUES(?,?,?,?,0,?)", (ids[key], ids["group"], name, "*", timestamp))
+    connection.execute("INSERT INTO group_members(id,group_id,user_id,display_name,nicknames,role,initial_balance,is_active,joined_at) VALUES(?,?,?,?,?,'member',0,1,?)", (ids["target"], ids["group"], ids["user"], "Ada", "", timestamp))
+    # 60 expenses: the oldest one is the only Health expense.
+    for day in range(60):
+        expense_id = str(uuid.uuid4())
+        category = ids["health"] if day == 0 else ids["food"]
+        date = f"2026-{1 + day // 28:02d}-{1 + day % 28:02d}"
+        connection.execute("INSERT INTO expenses(id,group_id,paid_by,created_by,description,amount,currency_code,exchange_rate,converted_amount,category_id,date,created_at,updated_at) VALUES(?,?,?,?,?,1000,'USD',1000000,1000,?,?,?,?)", (expense_id, ids["group"], ids["target"], ids["target"], f"E{day}", category, date, timestamp, timestamp))
+        connection.execute("INSERT INTO expense_splits VALUES(?,?,?,'exact',100000,1000)", (str(uuid.uuid4()), expense_id, ids["target"]))
+    connection.commit()
+    ctx = Context(store, SimpleNamespace(), {"id": ids["user"]})
+
+    report = await report_member_detail(uuid.UUID(ids["group"]), uuid.UUID(ids["target"]), ctx)
+
+    assert len(report["recent_owed"]) == 60
+    assert len(report["recent_paid"]) == 60
+    assert {c["category_name"] for c in report["owed_by_category"]} == {item["category_name"] for item in report["recent_owed"]}
+    dates = [item["date"] for item in report["recent_owed"]]
+    assert dates == sorted(dates, reverse=True)
+
+
+@pytest.mark.asyncio
 async def test_admin_config_upsert_uses_store_and_preserves_registry_defaults():
     from chia_api.common import Context
     from chia_api.routes_admin import ConfigUpdateRequest, list_config, update_config
