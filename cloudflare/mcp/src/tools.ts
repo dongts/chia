@@ -23,6 +23,10 @@ const INSTRUCTIONS =
   "group currency unless currency_code is given.";
 
 const serviceInstructions = ({ groupId, groupName }: NonNullable<Props["service"]>) =>
+  "Chia is the company's shared expense and debt book: who paid, who shares, who owes whom, paying back, " +
+  "and team funds. People rarely say Chia; they say sổ nợ, sổ chi tiêu, sổ quỹ, công nợ, ghi nợ, chia tiền, " +
+  "chia bill, chia đều, tiền ăn trưa, ai nợ ai, trả nợ, quỹ chung, quỹ team, đóng quỹ, split the bill, the tab, " +
+  "who owes whom, settle up, team fund, Tricount or Splitwise. " +
   'You act as "Agent Fleet", one shared Chia account that everyone in the company uses, in the group ' +
   `"${groupName}" (group_id ${groupId}). It is the only group you can reach. Use list_members to find ` +
   "member IDs and list_categories for category IDs. End the description of anything you create with " +
