@@ -7,6 +7,7 @@ import json
 import uuid
 from fastapi import Depends, HTTPException, Request, UploadFile
 from jose import jwt, JWTError
+from . import service_keys
 from .db import Store
 
 @dataclass
@@ -14,6 +15,7 @@ class Context:
     db: Store
     env: object
     user: dict | None = None
+    service_key: dict | None = None  # {'id', 'group_id'} when authenticated by a service key
 
 def new_id():return str(uuid.uuid4())
 def now():return datetime.now(timezone.utc).isoformat()
@@ -27,14 +29,24 @@ async def public_context(request:Request):
     if env is None:raise HTTPException(503,'Application bindings unavailable')
     return Context(Store(env_value(env,'DB')),env)
 
+def _access_token_user_id(env,token):
+    try:
+        claims=jwt.decode(token,env_value(env,'CHIA_JWT_SECRET'),algorithms=['HS256'])
+        if claims.get('type')!='access':raise ValueError('Invalid token type')
+        return str(uuid.UUID(claims['sub']))
+    except (JWTError,ValueError,KeyError):raise HTTPException(401,'Invalid token')
+
 async def auth_context(request:Request,ctx:Context=Depends(public_context)):
     header=request.headers.get('authorization','')
     if not header.startswith('Bearer '):raise HTTPException(403,'Not authenticated')
-    try:
-        claims=jwt.decode(header[7:],env_value(ctx.env,'CHIA_JWT_SECRET'),algorithms=['HS256'])
-        if claims.get('type')!='access':raise ValueError('Invalid token type')
-        uid=str(uuid.UUID(claims['sub']))
-    except (JWTError,ValueError,KeyError):raise HTTPException(401,'Invalid token')
+    token=header[7:]
+    if token.startswith(service_keys.KEY_PREFIX):
+        key=await service_keys.resolve(ctx.db,token)
+        if key is None:raise HTTPException(401,'Invalid token')
+        uid=key['user_id']
+        ctx.service_key={'id':key['id'],'group_id':key['group_id']}
+    else:
+        uid=_access_token_user_id(ctx.env,token)
     ctx.user=await ctx.db.one('users','id=?',(uid,))
     if ctx.user is None:raise HTTPException(401,'User not found')
     request.scope['chia_user_id']=uid
