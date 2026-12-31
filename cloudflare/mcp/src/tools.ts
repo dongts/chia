@@ -27,8 +27,9 @@ const serviceInstructions = ({ groupId, groupName }: NonNullable<Props["service"
   `"${groupName}" (group_id ${groupId}). It is the only group you can reach. Use list_members to find ` +
   "member IDs and list_categories for category IDs. End the description of anything you create with " +
   '"(via Fleet, asked by <name of the person who asked>)". Never guess who paid, who shares, or an ' +
-  "amount: ask. You can change or delete only entries this account created. Amounts are in the group " +
-  "currency unless currency_code is given.";
+  "amount: ask. You can change or delete only expenses, funds and fund transactions this account created. " +
+  "You cannot edit or delete a settlement once recorded, close a fund, or change members: ask a group admin " +
+  "to do those in the Chia app. Amounts are in the group currency unless currency_code is given.";
 
 const uuid = (what: string) => z.string().describe(`UUID of the ${what}.`);
 const limit = (dflt: number) => z.number().int().min(1).max(100).default(dflt).describe(`Maximum number of items (default ${dflt}, max 100).`);
@@ -348,11 +349,14 @@ export function createServer(): McpServer {
       return call("PATCH", f(a), { body });
     },
   );
-  tool(
-    "close_fund",
-    { description: "Close a fund (soft delete). No new transactions can be added to a closed fund.", inputSchema: { group_id: uuid("group"), fund_id: uuid("fund") }, annotations: destructive },
-    (a) => call("DELETE", f(a), {}, "Fund closed successfully."),
-  );
+  // Closing needs the owner or admin role; the service account is a plain member.
+  if (!service) {
+    tool(
+      "close_fund",
+      { description: "Close a fund (soft delete). No new transactions can be added to a closed fund.", inputSchema: { group_id: uuid("group"), fund_id: uuid("fund") }, annotations: destructive },
+      (a) => call("DELETE", f(a), {}, "Fund closed successfully."),
+    );
+  }
   for (const [name, type, verb] of [
     ["contribute_to_fund", "contribute", "contribution to"],
     ["withdraw_from_fund", "withdraw", "withdrawal from"],

@@ -19,6 +19,8 @@ const RESOURCE = "https://mcp.chia.dongtran.asia/mcp";
 const SERVICE_KEY_PREFIX = "chia_sk_";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GROUP_NAME_MAX = 80;
+const KEY_CHECK_TTL_MS = 5 * 60 * 1000;
+const KEY_CHECK_MAX = 100;
 
 const REFRESH_WINDOW_S = 30 * 24 * 3600;
 
@@ -67,9 +69,38 @@ function keyCheckFailed(e: unknown): ExternalTokenError {
   });
 }
 
+/**
+ * Successful key checks by SHA-256 of the key, oldest first: the check makes the API compute the group's balances.
+ * An entry skips only that check. Every tool call still sends the key to the API, so a revoked key gets 401 there.
+ */
+const checkedKeys = new Map<string, { groupId: string; groupName: string; expiresAt: number }>();
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function rememberKey(hash: string, groupId: string, groupName: string) {
+  const now = Date.now();
+  checkedKeys.delete(hash); // re-insert at the end, so the order stays oldest first
+  for (const [k, v] of checkedKeys) {
+    if (v.expiresAt > now && checkedKeys.size < KEY_CHECK_MAX) break;
+    checkedKeys.delete(k);
+  }
+  checkedKeys.set(hash, { groupId, groupName, expiresAt: now + KEY_CHECK_TTL_MS });
+}
+
+function serviceProps(token: string, groupId: string, groupName: string) {
+  const props: Props = { userId: "service", chiaToken: token, service: { groupId, groupName } };
+  return { props, audience: RESOURCE };
+}
+
 /** Accept a Chia service key as the bearer: the API must list the one group it is locked to. */
 async function resolveServiceKey({ token, env }: { token: string; env: Env }) {
   if (!token.startsWith(SERVICE_KEY_PREFIX)) return null;
+  const hash = await sha256Hex(token);
+  const known = checkedKeys.get(hash);
+  if (known && known.expiresAt > Date.now()) return serviceProps(token, known.groupId, known.groupName);
   let groups: unknown;
   try {
     groups = await chiaFetch(env, "GET", "/api/v1/groups", { token });
@@ -79,9 +110,9 @@ async function resolveServiceKey({ token, env }: { token: string; env: Env }) {
   }
   const group = (Array.isArray(groups) ? groups[0] : undefined) as { id?: unknown; name?: unknown } | undefined;
   if (typeof group?.id !== "string" || !UUID.test(group.id)) return null;
-  const service = { groupId: group.id, groupName: safeGroupName(group.name) };
-  const props: Props = { userId: "service", chiaToken: token, service };
-  return { props, audience: RESOURCE };
+  const groupName = safeGroupName(group.name);
+  rememberKey(hash, group.id, groupName);
+  return serviceProps(token, group.id, groupName);
 }
 
 const provider = new OAuthProvider<Env>({
