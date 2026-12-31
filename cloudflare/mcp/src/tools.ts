@@ -12,6 +12,8 @@ export interface Props {
   email?: string | null;
   chiaToken: string;
   chiaRefreshToken?: string;
+  /** Set when the bearer is a service key: the shared account and the one group it can reach. */
+  service?: { groupId: string; groupName: string };
 }
 
 const INSTRUCTIONS =
@@ -19,6 +21,14 @@ const INSTRUCTIONS =
   "You are already authenticated via OAuth. Use list_groups to find groups, list_members to find " +
   "member IDs, and list_categories to find category IDs before creating expenses. Amounts are in the " +
   "group currency unless currency_code is given.";
+
+const serviceInstructions = ({ groupId, groupName }: NonNullable<Props["service"]>) =>
+  'You act as "Agent Fleet", one shared Chia account that everyone in the company uses, in the group ' +
+  `"${groupName}" (group_id ${groupId}). It is the only group you can reach. Use list_members to find ` +
+  "member IDs and list_categories for category IDs. End the description of anything you create with " +
+  '"(via Fleet, asked by <name of the person who asked>)". Never guess who paid, who shares, or an ' +
+  "amount: ask. You can change or delete only entries this account created. Amounts are in the group " +
+  "currency unless currency_code is given.";
 
 const uuid = (what: string) => z.string().describe(`UUID of the ${what}.`);
 const limit = (dflt: number) => z.number().int().min(1).max(100).default(dflt).describe(`Maximum number of items (default ${dflt}, max 100).`);
@@ -67,7 +77,11 @@ const g = (id: string) => `/api/v1/groups/${encodeURIComponent(id)}`;
 const seg = encodeURIComponent;
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "Chia Expense Splitter", version: "2.0.0" }, { instructions: INSTRUCTIONS });
+  const service = (getMcpAuthContext()?.props as Props | undefined)?.service;
+  const server = new McpServer(
+    { name: "Chia Expense Splitter", version: "2.0.0" },
+    { instructions: service ? serviceInstructions(service) : INSTRUCTIONS },
+  );
   const tool = server.registerTool.bind(server) as (
     name: string,
     cfg: { description: string; inputSchema?: Record<string, z.ZodType>; annotations?: Record<string, boolean> },
@@ -86,47 +100,51 @@ export function createServer(): McpServer {
   tool("get_group", { description: "Get details of a specific expense group.", inputSchema: { group_id: uuid("group") }, annotations: ro }, (a) =>
     call("GET", g(a.group_id)),
   );
-  tool(
-    "create_group",
-    {
-      description: "Create a new expense group.",
-      inputSchema: {
-        name: z.string().describe('Name of the group (e.g. "Trip to Paris", "Roommates").'),
-        description: z.string().optional().describe("Optional description."),
-        currency_code: z.string().default("USD").describe('Default currency code (e.g. "USD", "EUR", "VND"). Defaults to USD.'),
+  if (!service) {
+    tool(
+      "create_group",
+      {
+        description: "Create a new expense group.",
+        inputSchema: {
+          name: z.string().describe('Name of the group (e.g. "Trip to Paris", "Roommates").'),
+          description: z.string().optional().describe("Optional description."),
+          currency_code: z.string().default("USD").describe('Default currency code (e.g. "USD", "EUR", "VND"). Defaults to USD.'),
+        },
       },
-    },
-    (a) => call("POST", "/api/v1/groups", { body: compact({ name: a.name, description: a.description, currency_code: a.currency_code }) }),
-  );
+      (a) => call("POST", "/api/v1/groups", { body: compact({ name: a.name, description: a.description, currency_code: a.currency_code }) }),
+    );
+  }
 
   // ── Members ──
   tool("list_members", { description: "List all members of a group.", inputSchema: { group_id: uuid("group") }, annotations: ro }, (a) =>
     call("GET", `${g(a.group_id)}/members`),
   );
-  const initialBalance = z
-    .number()
-    .optional()
-    .describe("Starting balance for migration from other systems. Positive = the group owes them, negative = they owe the group. Not counted as a transaction.");
-  tool(
-    "add_member",
-    {
-      description: "Add a new placeholder member to a group (they can claim their account later via invite link).",
-      inputSchema: { group_id: uuid("group"), display_name: z.string().describe("Name of the member to add."), initial_balance: initialBalance },
-    },
-    (a) => call("POST", `${g(a.group_id)}/members`, { body: compact({ display_name: a.display_name, initial_balance: a.initial_balance }) }),
-  );
-  tool(
-    "update_member",
-    {
-      description: "Update a group member's name or initial balance.",
-      inputSchema: { group_id: uuid("group"), member_id: uuid("member"), display_name: z.string().optional().describe("New display name."), initial_balance: initialBalance },
-    },
-    async (a) => {
-      const body = compact({ display_name: a.display_name, initial_balance: a.initial_balance });
-      if (!Object.keys(body).length) return text("No fields to update. Provide display_name or initial_balance.", true);
-      return call("PATCH", `${g(a.group_id)}/members/${seg(a.member_id)}`, { body });
-    },
-  );
+  if (!service) {
+    const initialBalance = z
+      .number()
+      .optional()
+      .describe("Starting balance for migration from other systems. Positive = the group owes them, negative = they owe the group. Not counted as a transaction.");
+    tool(
+      "add_member",
+      {
+        description: "Add a new placeholder member to a group (they can claim their account later via invite link).",
+        inputSchema: { group_id: uuid("group"), display_name: z.string().describe("Name of the member to add."), initial_balance: initialBalance },
+      },
+      (a) => call("POST", `${g(a.group_id)}/members`, { body: compact({ display_name: a.display_name, initial_balance: a.initial_balance }) }),
+    );
+    tool(
+      "update_member",
+      {
+        description: "Update a group member's name or initial balance.",
+        inputSchema: { group_id: uuid("group"), member_id: uuid("member"), display_name: z.string().optional().describe("New display name."), initial_balance: initialBalance },
+      },
+      async (a) => {
+        const body = compact({ display_name: a.display_name, initial_balance: a.initial_balance });
+        if (!Object.keys(body).length) return text("No fields to update. Provide display_name or initial_balance.", true);
+        return call("PATCH", `${g(a.group_id)}/members/${seg(a.member_id)}`, { body });
+      },
+    );
+  }
 
   // ── Categories ──
   tool(
