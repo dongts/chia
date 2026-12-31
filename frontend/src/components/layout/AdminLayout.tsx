@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard, Users, Layers, Settings, ArrowLeft, ShieldOff, Menu,
+  LayoutDashboard, Users, Layers, Settings, ArrowLeft, ShieldOff, Menu, KeyRound,
 } from "lucide-react";
 import client from "@/api/client";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { path: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { path: "/admin/users", label: "Users", icon: Users },
   { path: "/admin/groups", label: "Groups", icon: Layers },
+  { path: "/admin/service-keys", label: "Service keys", icon: KeyRound },
   { path: "/admin/config", label: "System Config", icon: Settings },
 ];
 

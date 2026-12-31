@@ -6,6 +6,7 @@ const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 const AdminGroups = lazy(() => import("./pages/admin/AdminGroups"));
 const AdminConfig = lazy(() => import("./pages/admin/AdminConfig"));
+const AdminServiceKeys = lazy(() => import("./pages/admin/AdminServiceKeys"));
 import { useAuthStore } from "@/store/authStore";
 
 import PublicLayout from "@/components/layout/PublicLayout";
@@ -158,6 +159,7 @@ export default function App() {
             <Route path="/admin/users" element={<Suspense fallback={null}><AdminUsers /></Suspense>} />
             <Route path="/admin/groups" element={<Suspense fallback={null}><AdminGroups /></Suspense>} />
             <Route path="/admin/config" element={<Suspense fallback={null}><AdminConfig /></Suspense>} />
+            <Route path="/admin/service-keys" element={<Suspense fallback={null}><AdminServiceKeys /></Suspense>} />
           </Route>
 
           {/* 404 */}
