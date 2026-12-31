@@ -43,6 +43,7 @@ async def auth_context(request:Request,ctx:Context=Depends(public_context)):
     if token.startswith(service_keys.KEY_PREFIX):
         key=await service_keys.resolve(ctx.db,token)
         if key is None:raise HTTPException(401,'Invalid token')
+        service_keys.check_route(request,key)
         uid=key['user_id']
         ctx.service_key={'id':key['id'],'group_id':key['group_id']}
     else:
@@ -53,6 +54,7 @@ async def auth_context(request:Request,ctx:Context=Depends(public_context)):
     return ctx
 
 async def admin_context(ctx:Context=Depends(auth_context)):
+    if ctx.service_key is not None:raise HTTPException(403,'Superadmin access required')
     emails=json.loads(env_value(ctx.env,'CHIA_SUPERADMIN_EMAILS','[]'))
     if ctx.user.get('email') not in emails:raise HTTPException(403,'Superadmin access required')
     return ctx
@@ -70,6 +72,10 @@ async def require_member(ctx,group_id):
 
 def require_role(member,*roles):
     if member['role'] not in roles:raise HTTPException(403,'Requires role: '+', '.join(roles))
+
+def require_own_record(ctx,current,row):
+    """A service key may edit only records its bot member created. Members signed in by JWT are unaffected."""
+    if ctx.service_key is not None and row['created_by']!=current['id']:raise HTTPException(403,'This key can change only what it created')
 
 async def notify_commands(db,member_ids,group_id,notification_type,data,exclude_user_id=None):
     ids=list({str(x) for x in member_ids if x is not None})

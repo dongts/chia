@@ -1,7 +1,7 @@
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from fastapi import APIRouter, Depends, Query, UploadFile
-from chia_api.common import (Context, auth_context, get_group, require_member, require_role,
+from chia_api.common import (Context, auth_context, get_group, require_member, require_own_record, require_role,
     new_id, now, notify_commands, upload_file)
 from chia_api.finance_common import (CENT, active_members, member_names, member_guard, guard,
     record, transaction, log_expense, snapshot, positive, reject)
@@ -205,6 +205,7 @@ async def update_expense(group_id: uuid.UUID, expense_id: uuid.UUID, data: Expen
     group = await get_group(ctx.db, group_id)
     current = await require_member(ctx, group_id)
     previous = await record(ctx.db, 'expenses', group_id, expense_id, 'Expense')
+    require_own_record(ctx, current, previous)
     old_splits = await ctx.db.rows('expense_splits', 'expense_id = ?', (str(expense_id),))
     old_deductions = await ctx.db.rows('expense_fund_deductions', 'expense_id = ?', (str(expense_id),))
     before = snapshot(previous, old_splits, old_deductions)

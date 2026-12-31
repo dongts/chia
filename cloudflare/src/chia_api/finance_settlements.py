@@ -1,7 +1,7 @@
 import uuid
 from decimal import Decimal, ROUND_DOWN
 from fastapi import APIRouter, Depends, Query
-from chia_api.common import Context, auth_context, get_group, require_member, new_id, now, notify_commands
+from chia_api.common import Context, auth_context, get_group, require_member, require_own_record, new_id, now, notify_commands
 from chia_api.finance_common import active_members, member_names, member_guard, guard, record, positive, reject
 from chia_api.ledger import balances
 from shared.balances import ZERO_DECIMAL_CURRENCIES
@@ -93,6 +93,7 @@ async def create_distribution(group_id: uuid.UUID, data: DistributionCreate, ctx
 async def update_settlement(group_id: uuid.UUID, settlement_id: uuid.UUID, data: SettlementUpdate, ctx: Context = Depends(auth_context)):
     current = await require_member(ctx, group_id)
     row = await record(ctx.db, 'settlements', group_id, settlement_id, 'Settlement')
+    require_own_record(ctx, current, row)
     changes = data.model_dump(exclude_none=True)
     changes = {key: str(value) if isinstance(value, uuid.UUID) else value for key, value in changes.items()}
     updated = row | changes

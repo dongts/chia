@@ -1,7 +1,7 @@
 import uuid
 from decimal import Decimal
 from fastapi import APIRouter, Depends, Query
-from chia_api.common import Context, auth_context, require_member, require_role, new_id, now
+from chia_api.common import Context, auth_context, require_member, require_own_record, require_role, new_id, now
 from chia_api.finance_common import active_members, member_names, member_guard, guard, record, transaction, positive, reject
 from shared.schemas.fund import (FundCreate, FundDetailRead, FundRead, FundTransactionCreate,
     FundTransactionRead, FundUpdate)
@@ -72,6 +72,7 @@ async def get_fund(group_id: uuid.UUID, fund_id: uuid.UUID, ctx: Context = Depen
 async def update_fund(group_id: uuid.UUID, fund_id: uuid.UUID, data: FundUpdate, ctx: Context = Depends(auth_context)):
     current = await require_member(ctx, group_id)
     fund = await record(ctx.db, 'funds', group_id, fund_id, 'Fund')
+    require_own_record(ctx, current, fund)
     changes = data.model_dump(exclude_none=True)
     commands = member_guard(ctx.db, current) + guard(ctx.db, 'funds', fund)
     if data.holder_id is not None and str(data.holder_id) != fund['holder_id']:
