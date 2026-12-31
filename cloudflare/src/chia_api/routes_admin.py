@@ -1,10 +1,11 @@
 """Superadmin routes for D1-backed operational administration."""
 
 from decimal import Decimal
+from typing import Annotated
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, StringConstraints
 
 from chia_api.auth import consolidate_split_commands, hash_password, merge_user_into
 from chia_api import service_keys
@@ -334,7 +335,7 @@ async def update_config(key: str, data: ConfigUpdateRequest, ctx: Context = Depe
 
 
 class CreateServiceKeyRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
     group_id: uuid.UUID
 
 

@@ -479,7 +479,8 @@ async def list_members(
     ctx: Context = Depends(auth_context),
 ):
     current = await require_member(ctx, group_id)
-    admin = current["role"] in {"owner", "admin"}
+    # A shared key never sees who claimed a member (email, sign-in providers, device), whatever the bot's role.
+    admin = ctx.service_key is None and current["role"] in {"owner", "admin"}
     where_active = "" if include_inactive else " AND gm.is_active = 1"
     if admin:
         rows = await ctx.db.all(

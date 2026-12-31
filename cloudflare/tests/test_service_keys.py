@@ -438,6 +438,28 @@ def test_no_readable_route_returns_the_invite_code_to_a_key(lock_api):
     assert leaks == []
 
 
+@pytest.mark.parametrize('role', ['member', 'admin', 'owner'])
+def test_member_list_never_shows_a_key_who_claimed_a_member(lock_api, role):
+    """An admin sees each member's email, sign-in providers and device; a shared key never does."""
+    api = lock_api
+    set_bot_role(api, role)
+    api.connection.execute("UPDATE users SET email='person@example.test', device_id='device-of-person' WHERE id=?",
+                           (api.ids['person'],))
+    api.connection.commit()
+    response = api.client.get(api.base + '/members', headers=api.key)
+    assert response.status_code == 200, response.text
+    listed = {member['id']: member for member in response.json()}
+    assert set(listed) == {api.ids['bot_member'], api.ids['person_member']}
+    assert [member['claimed_user'] for member in listed.values()] == [None, None]
+    assert listed[api.ids['person_member']]['user_id'] == api.ids['person']
+    assert 'person@example.test' not in response.text and 'device-o' not in response.text
+
+    owner = api.client.get(api.base + '/members', headers=api.person)
+    claimed = {member['id']: member['claimed_user'] for member in owner.json()}
+    assert claimed[api.ids['person_member']]['email'] == 'person@example.test'
+    assert claimed[api.ids['person_member']]['device_id_short'] == 'device-o…'
+
+
 ADMIN_KEYS = '/api/v1/admin/service-keys'
 
 
@@ -585,12 +607,20 @@ def test_create_for_unknown_group_404(admin_api, deleted):
     assert rows(api, 'SELECT COUNT(*) FROM users') == users
 
 
-@pytest.mark.parametrize('name, status', [('', 422), ('x' * 61, 422), ('x' * 60, 201), ('x', 201)],
-                         ids=['empty', 'too-long', 'longest', 'shortest'])
+@pytest.mark.parametrize('name, status', [('', 422), (' \t\n', 422), ('x' * 61, 422), ('x' * 60, 201), ('x', 201)],
+                         ids=['empty', 'blank', 'too-long', 'longest', 'shortest'])
 def test_key_name_length(admin_api, name, status):
     api = admin_api
     response = api.client.post(ADMIN_KEYS, headers=api.person, json={'name': name, 'group_id': api.ids['empty']})
     assert response.status_code == status, response.text
+
+
+def test_key_name_is_stored_without_surrounding_spaces(admin_api):
+    api = admin_api
+    made = create_key(api, name=f"  {'x' * 60} ")  # The length limit applies to the stripped name.
+    assert made['name'] == 'x' * 60
+    assert rows(api, 'SELECT name FROM service_keys WHERE id=?', made['id']) == [('x' * 60,)]
+    assert members_of(api, api.ids['empty'])[0][2] == 'x' * 60
 
 
 def live_and_revoked_keys(api):
