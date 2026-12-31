@@ -4,11 +4,13 @@ from decimal import Decimal
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from chia_api.auth import consolidate_split_commands, hash_password, merge_user_into
-from chia_api.common import Context, admin_context, new_id, now
+from chia_api import service_keys
+from chia_api.common import Context, admin_context, get_group, log_member_command, new_id, now
 from chia_api.db import Command
+from chia_api.routes_groups import _new_member_values
 from chia_api.routes_misc import CONFIG_REGISTRY
 
 
@@ -329,3 +331,60 @@ async def update_config(key: str, data: ConfigUpdateRequest, ctx: Context = Depe
                       (key, data.value, now()))
     await ctx.db.batch([command])
     return {"key": key, "value": data.value}
+
+
+class CreateServiceKeyRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    group_id: uuid.UUID
+
+
+async def _bot_member(db, group_id: str, name: str):
+    """Return (user_id, member_id, commands) for the group's bot, shared by every key the group has had."""
+    earlier = await db.one("service_keys", "group_id = ?", (group_id,))
+    member = None
+    commands = []
+    if earlier:
+        user_id = earlier["user_id"]
+        member = await db.one("group_members", "group_id = ? AND user_id = ?", (group_id, user_id))
+    else:
+        # No email or password, so nobody can sign in as the bot.
+        user_id, timestamp = new_id(), now()
+        commands.append(db.insert("users", {"id": user_id, "display_name": name, "is_verified": False,
+                                            "created_at": timestamp, "updated_at": timestamp}))
+    if member is None:
+        member = _new_member_values(group_id, name, user_id=user_id)
+        commands += [db.insert("group_members", member),
+                     log_member_command(db, group_id, member["id"], "joined", "Service key bot")]
+    elif not member["is_active"]:
+        commands += [db.update("group_members", {"is_active": True}, "id = ?", (member["id"],)),
+                     log_member_command(db, group_id, member["id"], "reactivated", "Service key bot")]
+    return user_id, member["id"], commands
+
+
+@router.post("/service-keys", status_code=201)
+async def create_service_key(data: CreateServiceKeyRequest, ctx: Context = Depends(admin_context)):
+    group_id = str(data.group_id)
+    await get_group(ctx.db, group_id)
+    user_id, member_id, commands = await _bot_member(ctx.db, group_id, data.name)
+    key, key_hash, key_prefix = service_keys.new_key()
+    row = {"id": new_id(), "name": data.name, "key_hash": key_hash, "key_prefix": key_prefix,
+           "user_id": user_id, "group_id": group_id, "created_at": now()}
+    await ctx.db.batch([*commands, ctx.db.insert("service_keys", row)])
+    # The only time the key itself is available: only its hash is stored.
+    return {"id": row["id"], "name": data.name, "key": key, "key_prefix": key_prefix,
+            "group_id": group_id, "user_id": user_id, "member_id": member_id}
+
+
+@router.get("/service-keys")
+async def list_service_keys(ctx: Context = Depends(admin_context)):
+    return await ctx.db.all("""SELECT id,name,key_prefix,group_id,user_id,created_at,last_used_at,revoked_at
+        FROM service_keys ORDER BY created_at DESC""")
+
+
+@router.delete("/service-keys/{key_id}")
+async def revoke_service_key(key_id: uuid.UUID, ctx: Context = Depends(admin_context)):
+    key = str(key_id)
+    await _required(ctx.db, "service_keys", "id = ?", (key,), "Service key not found")
+    await ctx.db.batch([ctx.db.update("service_keys", {"revoked_at": now()},
+                                      "id = ? AND revoked_at IS NULL", (key,))])
+    return {"ok": True}

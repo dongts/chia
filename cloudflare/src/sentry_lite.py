@@ -26,6 +26,7 @@ _last_sent = {}
 _SECRETS = re.compile(r'(?i)\b(key|token|access_token|refresh_token|credential|password|secret)=[^&\s\'"]+')
 _BEARER = re.compile(r'(?i)bearer\s+[\w.~+/=-]+')
 _JWT = re.compile(r'eyJ[\w-]+\.[\w-]+\.[\w-]*')
+_SERVICE_KEY = re.compile(r'chia_sk_[\w-]+')
 _EMAIL = re.compile(r'[\w.+-]+@[\w-]+\.[\w.-]+')
 
 
@@ -33,6 +34,7 @@ def scrub(text):
     text = _SECRETS.sub(r'\1=[Filtered]', str(text))
     text = _BEARER.sub('Bearer [Filtered]', text)
     text = _JWT.sub('[Filtered]', text)
+    text = _SERVICE_KEY.sub('[Filtered]', text)
     return _EMAIL.sub('[email]', text)[:1000]
 
 

@@ -43,7 +43,8 @@ def test_event_has_chain_frames_and_no_raw_path():
 
 
 @pytest.mark.parametrize('secret', ['key=AIzaSECRET', 'Bearer abc.SECRET', 'someone.SECRET@example.com',
-                                    'eyJhbGciOi.eyJzdWIiSECRET.sig'])
+                                    'eyJhbGciOi.eyJzdWIiSECRET.sig',
+                                    'chia_sk_ab-SECRET_yz'])
 def test_secrets_are_scrubbed(secret):
     sentry_lite.capture(raised(RuntimeError('failed ' + secret)))
     values = [v['value'] for v in sentry_lite.collected()[0]['exception']['values']]

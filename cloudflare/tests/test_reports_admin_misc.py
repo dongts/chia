@@ -54,6 +54,9 @@ def test_registers_complete_reports_admin_and_misc_routes():
         ("POST", "/api/v1/admin/users/{source_user_id}/merge-into/{target_user_id}"),
         ("GET", "/api/v1/admin/config"),
         ("PATCH", "/api/v1/admin/config/{key:path}"),
+        ("POST", "/api/v1/admin/service-keys"),
+        ("GET", "/api/v1/admin/service-keys"),
+        ("DELETE", "/api/v1/admin/service-keys/{key_id}"),
     }
 
 

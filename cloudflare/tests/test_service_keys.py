@@ -436,3 +436,158 @@ def test_no_readable_route_returns_the_invite_code_to_a_key(lock_api):
         if code in response.text:
             leaks.append(template)
     assert leaks == []
+
+
+ADMIN_KEYS = '/api/v1/admin/service-keys'
+
+
+@pytest.fixture
+def admin_api(lock_api):
+    """`person` is a superadmin, and `empty` is a group that has never had a key."""
+    api = lock_api
+    api.connection.execute("UPDATE users SET email='boss@example.test' WHERE id=?", (api.ids['person'],))
+    api.env['CHIA_SUPERADMIN_EMAILS'] = '["boss@example.test"]'
+    api.ids['empty'] = str(uuid.uuid4())
+    api.connection.execute('INSERT INTO groups(id,name,invite_code) VALUES (?,?,?)',
+                           (api.ids['empty'], 'Office', 'empty-test'))
+    api.connection.commit()
+    return api
+
+
+def create_key(api, group='empty', name='Agent Fleet'):
+    response = api.client.post(ADMIN_KEYS, headers=api.person, json={'name': name, 'group_id': api.ids[group]})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def rows(api, sql, *params):
+    return [tuple(row) for row in api.connection.execute(sql, params).fetchall()]
+
+
+def members_of(api, group_id):
+    return rows(api, 'SELECT id,user_id,display_name,role,is_active FROM group_members WHERE group_id=?', group_id)
+
+
+def test_admin_creates_key_with_bot_member(admin_api):
+    api = admin_api
+    made = create_key(api)
+    assert set(made) == {'id', 'name', 'key', 'key_prefix', 'group_id', 'user_id', 'member_id'}
+    assert (made['name'], made['group_id']) == ('Agent Fleet', api.ids['empty'])
+    assert made['key'].startswith('chia_sk_') and made['key_prefix'] == made['key'][:12]
+    assert rows(api, 'SELECT email,password_hash,device_id,is_verified,display_name FROM users WHERE id=?',
+                made['user_id']) == [(None, None, None, 0, 'Agent Fleet')]
+    assert members_of(api, api.ids['empty']) == [(made['member_id'], made['user_id'], 'Agent Fleet', 'member', 1)]
+    assert rows(api, 'SELECT member_id,action,performed_by FROM group_member_logs WHERE group_id=?',
+                api.ids['empty']) == [(made['member_id'], 'joined', None)]
+    stored = rows(api, 'SELECT * FROM service_keys') + rows(api, 'SELECT * FROM group_member_logs')
+    assert made['key'] not in str(stored)
+    me = api.client.get('/api/v1/users/me', headers=bearer(made['key']))
+    assert me.status_code == 200, me.text
+    assert me.json()['id'] == made['user_id']
+
+
+def test_second_key_reuses_bot_member(admin_api):
+    api = admin_api
+    first = create_key(api)
+    base = f"/api/v1/groups/{api.ids['empty']}"
+    body = {'description': 'Lunch', 'amount': '80', 'date': '2026-12-31', 'paid_by': first['member_id'],
+            'category_id': api.ids['category'], 'split_type': 'equal',
+            'splits': [{'group_member_id': first['member_id'], 'value': '1'}]}
+    expense = created(api, bearer(first['key']), base + '/expenses', body)
+    assert api.client.delete(f"{ADMIN_KEYS}/{first['id']}", headers=api.person).status_code == 200
+
+    second = create_key(api, name='Replacement')  # A revoked key still names the bot.
+    assert (second['user_id'], second['member_id']) == (first['user_id'], first['member_id'])
+    assert second['key'] != first['key']
+    assert len(members_of(api, api.ids['empty'])) == 1
+    response = api.client.delete(f"{base}/expenses/{expense['id']}", headers=bearer(second['key']))
+    assert response.status_code == 200, response.text
+
+
+def test_new_key_reactivates_an_inactive_bot_member(admin_api):
+    api = admin_api
+    first = create_key(api)
+    api.connection.execute('UPDATE group_members SET is_active=0 WHERE id=?', (first['member_id'],))
+    api.connection.commit()
+    second = create_key(api)
+    assert second['member_id'] == first['member_id']
+    assert members_of(api, api.ids['empty']) == [(first['member_id'], first['user_id'], 'Agent Fleet', 'member', 1)]
+    assert rows(api, 'SELECT action FROM group_member_logs WHERE member_id=? ORDER BY rowid',
+                first['member_id']) == [('joined',), ('reactivated',)]
+
+
+def test_new_key_recreates_a_removed_bot_member_for_the_same_user(admin_api):
+    api = admin_api
+    first = create_key(api)
+    path = f"/api/v1/admin/groups/{api.ids['empty']}/members/{first['member_id']}"
+    assert api.client.delete(path, headers=api.person).status_code == 200
+    second = create_key(api)
+    assert second['user_id'] == first['user_id'] and second['member_id'] != first['member_id']
+    assert members_of(api, api.ids['empty']) == [(second['member_id'], first['user_id'], 'Agent Fleet', 'member', 1)]
+
+
+def test_list_hides_hash_and_key(admin_api):
+    api = admin_api
+    made = create_key(api)
+    response = api.client.get(ADMIN_KEYS, headers=api.person)
+    assert response.status_code == 200, response.text
+    listed = {row['id']: row for row in response.json()}
+    assert set(listed) == {made['id'], api.ids['key']}
+    assert set(listed[made['id']]) == {'id', 'name', 'key_prefix', 'group_id', 'user_id', 'created_at',
+                                      'last_used_at', 'revoked_at'}
+    assert listed[made['id']]['key_prefix'] == made['key_prefix']
+    key_hash, = rows(api, 'SELECT key_hash FROM service_keys WHERE id=?', made['id'])[0]
+    assert key_hash not in response.text and made['key'] not in response.text
+
+
+def test_revoke_then_401(admin_api):
+    api = admin_api
+    made = create_key(api)
+    path = f"{ADMIN_KEYS}/{made['id']}"
+    response = api.client.delete(path, headers=api.person)
+    assert (response.status_code, response.json()) == (200, {'ok': True})
+    assert api.client.get('/api/v1/users/me', headers=bearer(made['key'])).status_code == 401
+    revoked_at = rows(api, 'SELECT revoked_at FROM service_keys WHERE id=?', made['id'])
+    assert revoked_at[0][0] is not None
+    assert api.client.delete(path, headers=api.person).json() == {'ok': True}
+    assert rows(api, 'SELECT revoked_at FROM service_keys WHERE id=?', made['id']) == revoked_at
+    assert api.client.delete(f'{ADMIN_KEYS}/{uuid.uuid4()}', headers=api.person).status_code == 404
+
+
+@pytest.mark.parametrize('caller', ['member', 'service_key'])
+def test_non_admin_and_service_key_cannot_manage_keys(admin_api, caller):
+    api = admin_api
+    # The bot's email is on the superadmin list, so only the key itself can be what refuses it.
+    api.connection.execute("UPDATE users SET email='bot@example.test' WHERE id=?", (api.ids['bot'],))
+    api.connection.commit()
+    api.env['CHIA_SUPERADMIN_EMAILS'] = '["bot@example.test"]'
+    headers = api.person if caller == 'member' else api.key
+    before = rows(api, 'SELECT * FROM service_keys')
+    for method, path, body in (('POST', ADMIN_KEYS, {'name': 'x', 'group_id': api.ids['empty']}),
+                               ('GET', ADMIN_KEYS, None),
+                               ('DELETE', f"{ADMIN_KEYS}/{api.ids['key']}", None)):
+        response = api.client.request(method, path, headers=headers, json=body)
+        assert response.status_code == 403, (method, response.text)
+    after = rows(api, 'SELECT * FROM service_keys')
+    assert [row[:6] for row in after] == [row[:6] for row in before]
+    assert rows(api, 'SELECT revoked_at FROM service_keys') == [(None,)]
+
+
+@pytest.mark.parametrize('deleted', [False, True], ids=['unknown', 'deleted'])
+def test_create_for_unknown_group_404(admin_api, deleted):
+    api = admin_api
+    group_id = api.ids['empty'] if deleted else str(uuid.uuid4())
+    api.connection.execute('UPDATE groups SET is_deleted=1 WHERE id=?', (api.ids['empty'],))
+    api.connection.commit()
+    users = rows(api, 'SELECT COUNT(*) FROM users')
+    response = api.client.post(ADMIN_KEYS, headers=api.person, json={'name': 'x', 'group_id': group_id})
+    assert (response.status_code, response.json()) == (404, {'detail': 'Group not found'})
+    assert rows(api, 'SELECT COUNT(*) FROM users') == users
+
+
+@pytest.mark.parametrize('name, status', [('', 422), ('x' * 61, 422), ('x' * 60, 201), ('x', 201)],
+                         ids=['empty', 'too-long', 'longest', 'shortest'])
+def test_key_name_length(admin_api, name, status):
+    api = admin_api
+    response = api.client.post(ADMIN_KEYS, headers=api.person, json={'name': name, 'group_id': api.ids['empty']})
+    assert response.status_code == status, response.text
