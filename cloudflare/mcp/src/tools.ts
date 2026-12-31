@@ -43,7 +43,7 @@ function compact<T extends Record<string, unknown>>(obj: T): Partial<T> {
 }
 
 /** Report without the API's detail text, which can echo what the user typed. */
-function reportApiError(e: ChiaApiError, method: string, path: string) {
+export function reportApiError(e: ChiaApiError, method: string, path: string) {
   const route = routeTemplate(path);
   const err = new Error(`Chia API ${e.status} on ${method} ${route}`);
   err.name = "ChiaApiError";

@@ -6,17 +6,19 @@
  * - Tools call the Chia API Worker through the `CHIA_API` service binding.
  */
 import * as Sentry from "@sentry/cloudflare";
-import { OAuthError, OAuthProvider, type TokenExchangeCallbackOptions } from "@cloudflare/workers-oauth-provider";
+import { ExternalTokenError, OAuthError, OAuthProvider, type TokenExchangeCallbackOptions } from "@cloudflare/workers-oauth-provider";
 import { createMcpHandler } from "agents/mcp/server";
 import { handleAuthorize, homePage } from "./authorize";
 import { ChiaApiError, chiaFetch, refreshTokens } from "./chia";
 import { sentryOptions } from "./sentry";
-import { createServer, type Props } from "./tools";
+import { createServer, reportApiError, type Props } from "./tools";
 
 const mcpHandler = createMcpHandler(createServer);
 
 const RESOURCE = "https://mcp.chia.dongtran.asia/mcp";
 const SERVICE_KEY_PREFIX = "chia_sk_";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const GROUP_NAME_MAX = 80;
 
 const REFRESH_WINDOW_S = 30 * 24 * 3600;
 
@@ -48,19 +50,37 @@ async function tokenExchangeCallback(opts: TokenExchangeCallbackOptions<Env>) {
   }
 }
 
+/** Group names are free text set by group admins and go into the server instructions: keep them one inert line. */
+function safeGroupName(name: unknown): string {
+  const line = String(name ?? "").replace(/[\p{Cc}"`]/gu, " ").replace(/\s+/g, " ").trim();
+  return Array.from(line).slice(0, GROUP_NAME_MAX).join("").trim() || "this group";
+}
+
+/** The key could not be checked: refuse it without passing the API's detail text on. */
+function keyCheckFailed(e: unknown): ExternalTokenError {
+  const status = e instanceof ChiaApiError ? e.status : null;
+  if (status === null) Sentry.captureException(new Error(`Service key check failed: ${e instanceof Error ? e.name : typeof e}`));
+  else if (status >= 500) reportApiError(e as ChiaApiError, "GET", "/api/v1/groups");
+  return new ExternalTokenError("temporarily_unavailable", {
+    description: "The service key could not be checked. Try again later.",
+    statusCode: status === 429 ? 429 : 503,
+  });
+}
+
 /** Accept a Chia service key as the bearer: the API must list the one group it is locked to. */
 async function resolveServiceKey({ token, env }: { token: string; env: Env }) {
   if (!token.startsWith(SERVICE_KEY_PREFIX)) return null;
-  let groups: { id: string; name: string }[];
+  let groups: unknown;
   try {
-    groups = (await chiaFetch(env, "GET", "/api/v1/groups", { token })) as typeof groups;
+    groups = await chiaFetch(env, "GET", "/api/v1/groups", { token });
   } catch (e) {
     if (e instanceof ChiaApiError && (e.status === 401 || e.status === 403)) return null;
-    throw e; // an API failure is not a verdict on the key
+    throw keyCheckFailed(e);
   }
-  const group = groups[0];
-  if (!group) return null;
-  const props: Props = { userId: "service", chiaToken: token, service: { groupId: group.id, groupName: group.name } };
+  const group = (Array.isArray(groups) ? groups[0] : undefined) as { id?: unknown; name?: unknown } | undefined;
+  if (typeof group?.id !== "string" || !UUID.test(group.id)) return null;
+  const service = { groupId: group.id, groupName: safeGroupName(group.name) };
+  const props: Props = { userId: "service", chiaToken: token, service };
   return { props, audience: RESOURCE };
 }
 
