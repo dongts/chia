@@ -286,6 +286,9 @@ async def read_group(group_id: uuid.UUID, ctx: Context = Depends(auth_context)):
         "SELECT COUNT(*) FROM group_members WHERE group_id = ? AND is_active = 1",
         (str(group_id),),
     )
+    if ctx.service_key is not None:
+        # The code would let a key holder join as a new member, outside the key's limits.
+        group["invite_code"] = ""
     return group
 
 

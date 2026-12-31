@@ -95,10 +95,11 @@ async def update_fund(group_id: uuid.UUID, fund_id: uuid.UUID, data: FundUpdate,
 @router.delete('/{fund_id}', response_model=FundRead)
 async def delete_fund(group_id: uuid.UUID, fund_id: uuid.UUID, ctx: Context = Depends(auth_context)):
     current = await require_member(ctx, group_id)
-    if ctx.service_key is not None:  # Before the role check, whose order JWT callers rely on.
-        require_own_record(ctx, current, await record(ctx.db, 'funds', group_id, fund_id, 'Fund'))
-    require_role(current, 'admin', 'owner')
+    if ctx.service_key is None:  # JWT callers get the role refusal before the lookup.
+        require_role(current, 'admin', 'owner')
     fund = await record(ctx.db, 'funds', group_id, fund_id, 'Fund')
+    require_own_record(ctx, current, fund)
+    require_role(current, 'admin', 'owner')
     changes = dict(is_active=False, updated_at=now())
     await ctx.db.batch(member_guard(ctx.db, current) + guard(ctx.db, 'funds', fund) + [ctx.db.update('funds', changes, 'id = ?', (str(fund_id),))])
     return await fund_read(ctx.db, fund | changes)

@@ -409,3 +409,30 @@ def test_group_list_shows_a_key_only_its_own_group(lock_api):
     access = tokens(SimpleNamespace(**lock_api.env), lock_api.ids['bot'])['access_token']
     assert listed(lock_api.key) == [lock_api.ids['group']]
     assert listed(bearer(access)) == sorted([lock_api.ids['group'], lock_api.ids['other_group']])
+
+
+def test_group_hides_the_invite_code_from_a_key_only(lock_api):
+    """With the code, a key holder could join as a guest and outlive both the lock and a revocation."""
+    assert lock_api.client.get(lock_api.base, headers=lock_api.key).json()['invite_code'] == ''
+    access = tokens(SimpleNamespace(**lock_api.env), lock_api.ids['bot'])['access_token']
+    assert lock_api.client.get(lock_api.base, headers=bearer(access)).json()['invite_code'] == 'key-test'
+
+
+def test_no_readable_route_returns_the_invite_code_to_a_key(lock_api):
+    from chia_api import service_keys
+
+    expense_path, _, fund_path = person_records(lock_api)
+    created(lock_api, lock_api.person, lock_api.base + '/settlements',
+            {'from_member': lock_api.ids['bot_member'], 'to_member': lock_api.ids['person_member'], 'amount': '5'})
+    values = {'group_id': lock_api.ids['group'], 'expense_id': expense_path.rsplit('/', 1)[1],
+              'fund_id': fund_path.rsplit('/', 1)[1], 'member_id': lock_api.ids['person_member']}
+    code, = lock_api.connection.execute('SELECT invite_code FROM groups WHERE id=?', (values['group_id'],)).fetchone()
+    templates = sorted(path for method, path in service_keys.ALLOWED if method == 'GET' and path != '/probe')
+    leaks = []
+    for template in templates:
+        response = lock_api.client.get(template.format(**values), headers=lock_api.key)
+        assert response.status_code == 200, (template, response.text)
+        assert response.json(), template  # An empty answer would prove nothing.
+        if code in response.text:
+            leaks.append(template)
+    assert leaks == []
