@@ -74,7 +74,7 @@ def require_role(member,*roles):
     if member['role'] not in roles:raise HTTPException(403,'Requires role: '+', '.join(roles))
 
 def require_own_record(ctx,current,row):
-    """A service key may edit only records its bot member created. Members signed in by JWT are unaffected."""
+    """A service key may edit or delete only records its bot member created. Members signed in by JWT are unaffected."""
     if ctx.service_key is not None and row['created_by']!=current['id']:raise HTTPException(403,'This key can change only what it created')
 
 async def notify_commands(db,member_ids,group_id,notification_type,data,exclude_user_id=None):

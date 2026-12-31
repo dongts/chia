@@ -344,3 +344,68 @@ def test_member_jwt_can_still_edit_others_expense(lock_api):
                                      json={'description': 'Changed'})
     assert response.status_code == 200, response.text
     assert response.json()['description'] == 'Changed'
+
+
+def person_records(api):
+    """Paths of an expense, a fund and a fund transaction, all created by the other member."""
+    expense = created(api, api.person, api.base + '/expenses', expense_body(api, 'person_member', 'bot_member'))
+    fund = created(api, api.person, api.base + '/funds', {'name': 'Kitty'})
+    fund_path = f"{api.base}/funds/{fund['id']}"
+    transaction = created(api, api.person, fund_path + '/transactions',
+                          {'type': 'contribute', 'member_id': api.ids['person_member'], 'amount': '10'})
+    return [f"{api.base}/expenses/{expense['id']}", f"{fund_path}/transactions/{transaction['id']}", fund_path]
+
+
+def set_bot_role(api, role):
+    api.connection.execute('UPDATE group_members SET role=? WHERE id=?', (role, api.ids['bot_member']))
+    api.connection.commit()
+
+
+def test_bot_deletes_its_own_records(lock_api):
+    api = lock_api
+    expense = created(api, api.key, api.base + '/expenses', expense_body(api, 'person_member', 'bot_member'))
+    fund_path = f"{api.base}/funds/{created(api, api.key, api.base + '/funds', {'name': 'Kitty'})['id']}"
+    transaction = created(api, api.key, fund_path + '/transactions',
+                          {'type': 'contribute', 'member_id': api.ids['person_member'], 'amount': '10'})
+    for path in (f"{api.base}/expenses/{expense['id']}", f"{fund_path}/transactions/{transaction['id']}"):
+        assert api.client.delete(path, headers=api.key).status_code == 200, path
+
+    # Closing a fund still needs the admin role, even for the bot's own fund.
+    response = api.client.delete(fund_path, headers=api.key)
+    assert (response.status_code, response.json()) == (403, {'detail': 'Requires role: admin, owner'})
+    set_bot_role(api, 'admin')
+    assert api.client.delete(fund_path, headers=api.key).status_code == 200
+
+
+@pytest.mark.parametrize('role', ['member', 'admin'])
+def test_bot_cannot_delete_others_records_whatever_its_role(lock_api, role):
+    set_bot_role(lock_api, role)
+    for path in person_records(lock_api):
+        response = lock_api.client.delete(path, headers=lock_api.key)
+        assert (response.status_code, response.json()) == (403, NOT_OWN_RECORD), path
+        assert lock_api.client.delete(path, headers=lock_api.person).status_code == 200, path
+
+
+def test_admin_jwt_can_still_delete_others_records(lock_api):
+    set_bot_role(lock_api, 'admin')
+    access = tokens(SimpleNamespace(**lock_api.env), lock_api.ids['bot'])['access_token']
+    for path in person_records(lock_api):
+        response = lock_api.client.delete(path, headers=bearer(access))
+        assert response.status_code == 200, (path, response.text)
+
+
+def test_member_jwt_deleting_a_missing_fund_is_still_refused_by_role(lock_api):
+    access = tokens(SimpleNamespace(**lock_api.env), lock_api.ids['bot'])['access_token']
+    response = lock_api.client.delete(f'{lock_api.base}/funds/{uuid.uuid4()}', headers=bearer(access))
+    assert (response.status_code, response.json()) == (403, {'detail': 'Requires role: admin, owner'})
+
+
+def test_group_list_shows_a_key_only_its_own_group(lock_api):
+    def listed(headers):
+        response = lock_api.client.get('/api/v1/groups', headers=headers)
+        assert response.status_code == 200, response.text
+        return sorted(group['id'] for group in response.json())
+
+    access = tokens(SimpleNamespace(**lock_api.env), lock_api.ids['bot'])['access_token']
+    assert listed(lock_api.key) == [lock_api.ids['group']]
+    assert listed(bearer(access)) == sorted([lock_api.ids['group'], lock_api.ids['other_group']])

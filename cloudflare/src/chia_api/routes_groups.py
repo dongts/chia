@@ -257,6 +257,8 @@ async def create_group(data: GroupCreate, ctx: Context = Depends(auth_context)):
 @router.get("/groups", response_model=list[GroupListItem], tags=["groups"])
 async def list_groups(ctx: Context = Depends(auth_context)):
     rows, all_balances = await dashboard_balances(ctx.db, ctx.user["id"])
+    if ctx.service_key is not None:
+        rows = [row for row in rows if row["id"] == ctx.service_key["group_id"]]
     result = []
     for row in rows:
         group = ctx.db.decode("groups", row)

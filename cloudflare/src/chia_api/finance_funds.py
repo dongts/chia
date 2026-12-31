@@ -95,6 +95,8 @@ async def update_fund(group_id: uuid.UUID, fund_id: uuid.UUID, data: FundUpdate,
 @router.delete('/{fund_id}', response_model=FundRead)
 async def delete_fund(group_id: uuid.UUID, fund_id: uuid.UUID, ctx: Context = Depends(auth_context)):
     current = await require_member(ctx, group_id)
+    if ctx.service_key is not None:  # Before the role check, whose order JWT callers rely on.
+        require_own_record(ctx, current, await record(ctx.db, 'funds', group_id, fund_id, 'Fund'))
     require_role(current, 'admin', 'owner')
     fund = await record(ctx.db, 'funds', group_id, fund_id, 'Fund')
     changes = dict(is_active=False, updated_at=now())
@@ -139,6 +141,7 @@ async def delete_transaction(group_id: uuid.UUID, fund_id: uuid.UUID, transactio
     tx = await ctx.db.one('fund_transactions', 'id = ? AND fund_id = ?', (str(transaction_id), str(fund_id)))
     if not tx:
         reject('Transaction not found', 404)
+    require_own_record(ctx, current, tx)
     if tx['expense_id'] is not None:
         reject('Cannot delete expense-linked transactions')
     if tx['type'] == 'holder_change':

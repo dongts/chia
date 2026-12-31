@@ -286,6 +286,7 @@ async def update_expense(group_id: uuid.UUID, expense_id: uuid.UUID, data: Expen
 async def delete_expense(group_id: uuid.UUID, expense_id: uuid.UUID, ctx: Context = Depends(auth_context)):
     current = await require_member(ctx, group_id)
     expense = await record(ctx.db, 'expenses', group_id, expense_id, 'Expense')
+    require_own_record(ctx, current, expense)
     if expense['created_by'] != current['id']:
         require_role(current, 'owner', 'admin')
     splits = await ctx.db.rows('expense_splits', 'expense_id = ?', (str(expense_id),))
