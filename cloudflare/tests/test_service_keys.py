@@ -591,3 +591,43 @@ def test_key_name_length(admin_api, name, status):
     api = admin_api
     response = api.client.post(ADMIN_KEYS, headers=api.person, json={'name': name, 'group_id': api.ids['empty']})
     assert response.status_code == status, response.text
+
+
+def live_and_revoked_keys(api):
+    """Two keys of one bot: the first revoked, the second live."""
+    revoked, live = create_key(api), create_key(api)
+    assert api.client.delete(f"{ADMIN_KEYS}/{revoked['id']}", headers=api.person).status_code == 200
+    return revoked, live
+
+
+def keys_of_user(api, user_id):
+    return rows(api, 'SELECT id FROM service_keys WHERE user_id=?', user_id)
+
+
+def assert_keys_are_dead(api, *keys):
+    for made in keys:
+        response = api.client.get('/api/v1/users/me', headers=bearer(made['key']))
+        assert (response.status_code, response.json()) == (401, {'detail': 'Invalid token'})
+
+
+@pytest.mark.parametrize('target', ['group', 'user'])
+def test_admin_hard_delete_takes_the_keys_with_it(admin_api, target):
+    api = admin_api
+    revoked, live = live_and_revoked_keys(api)
+    path = {'group': f"/api/v1/admin/groups/{api.ids['empty']}",
+            'user': f"/api/v1/admin/users/{live['user_id']}"}[target]
+    response = api.client.delete(path, headers=api.person)
+    assert response.status_code == 200, response.text
+    assert keys_of_user(api, live['user_id']) == []
+    assert_keys_are_dead(api, revoked, live)
+
+
+def test_admin_can_merge_the_bot_user_into_another(admin_api):
+    api = admin_api
+    revoked, live = live_and_revoked_keys(api)
+    response = api.client.post(f"/api/v1/admin/users/{live['user_id']}/merge-into/{api.ids['person']}",
+                               headers=api.person)
+    assert response.status_code == 200, response.text
+    assert rows(api, 'SELECT id FROM users WHERE id=?', live['user_id']) == []
+    assert keys_of_user(api, live['user_id']) == []
+    assert_keys_are_dead(api, revoked, live)
